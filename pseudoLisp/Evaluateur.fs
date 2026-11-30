@@ -23,6 +23,12 @@ let globale : Portee = nouvellePortee None
 // Les fonctions déclarées avec defun
 let fonctions = Dictionary<string, Fonction>()
 
+// Enregistrement de l'arbre d'appel :
+// - racine : les appels de niveau supérieur, dans l'ordre
+// - pile : pour chaque appel EN COURS, la liste de ses sous-appels déjà terminés
+let racine = ResizeArray<Noeud>()
+let pile = Stack<ResizeArray<Noeud>>()
+
 let rec chercher (p: Portee) (nom: string) : Valeur option =
     match p.Vars.TryGetValue nom with
     | true, v -> Some v
@@ -96,6 +102,19 @@ let nomDeSymbole (e: Expr) : string =
     | Symbole s -> s
     | _ -> failwith "Un nom (symbole) est attendu dans la liste des paramètres"
 
+// Le nom donné à chaque argument dans l'arbre d'appel.
+// Fonction de l'utilisateur : le nom de ses paramètres (x, price...).
+// Fonction de base : p1, p2... (ou p s'il n'y en a qu'un ; fn et liste pour map/reduce).
+let nomsDesArguments (nom: string) (args: Valeur list) (retour: Valeur) : (string * Valeur) list =
+    match fonctions.TryGetValue nom with
+    | true, f -> List.zip f.Params args
+    | _ ->
+        match nom, args with
+        | "list", _ -> [ "p", retour ]
+        | ("map" | "reduce"), [ f; l ] -> [ "fn", f; "liste", l ]
+        | _, [ a ] -> [ "p", a ]
+        | _ -> args |> List.mapi (fun i a -> "p" + string (i + 1), a)
+
 // Un symbole est soit une variable, soit le nom d'une fonction (ex : le "double" de map)
 let evalSymbole (portee: Portee) (nom: string) : Valeur =
     match chercher portee nom with
@@ -160,11 +179,25 @@ and evalSequence (portee: Portee) (exprs: Expr list) : Valeur =
     exprs |> List.fold (fun _ e -> eval portee e) VNil
 
 // TOUS les appels (fonctions de l'utilisateur ET fonctions de base) passent ici.
-// C'est ici qu'on enregistrera l'arbre d'appel à l'étape 8.
+// C'est ici qu'on enregistre l'arbre d'appel.
 and appliquer (nom: string) (args: Valeur list) : Valeur =
-    match fonctions.TryGetValue nom with
-    | true, f -> appelerFonction nom f args
-    | _ -> primitive nom args
+    // 1) on ouvre une liste pour les sous-appels de CET appel
+    let enfants = ResizeArray<Noeud>()
+    pile.Push(enfants)
+    // 2) on exécute l'appel (les sous-appels vont s'ajouter dans "enfants")
+    let retour =
+        match fonctions.TryGetValue nom with
+        | true, f -> appelerFonction nom f args
+        | _ -> primitive nom args
+    // 3) l'appel est terminé : on fabrique son noeud et on le rattache à son parent
+    pile.Pop() |> ignore
+    let noeud =
+        { Nom = nom
+          Args = nomsDesArguments nom args retour
+          Retour = retour
+          Enfants = List.ofSeq enfants }
+    if pile.Count > 0 then pile.Peek().Add(noeud) else racine.Add(noeud)
+    retour
 
 and appelerFonction (nom: string) (f: Fonction) (args: Valeur list) : Valeur =
     if List.length args <> List.length f.Params then
@@ -219,3 +252,22 @@ and primReduce (args: Valeur list) : Valeur =
 // Exécute tout le programme, expression par expression
 let executer (programme: Expr list) : unit =
     programme |> List.iter (fun e -> eval globale e |> ignore)
+
+// ---------------------------------------------------------------
+// Affichage de l'arbre d'appel
+// ---------------------------------------------------------------
+
+// Une ligne par appel, décalée de 5 espaces par niveau de profondeur,
+// suivie des lignes de ses sous-appels.
+let rec lignesDe (profondeur: int) (n: Noeud) : string list =
+    let indentation = String.replicate (5 * profondeur) " "
+    let partieArgs =
+        if List.isEmpty n.Args then
+            ""
+        else
+            (n.Args |> List.map (fun (nom, v) -> nom + " = " + texteDe v) |> String.concat ", ") + "; "
+    let ligne = indentation + n.Nom + " : " + partieArgs + "retour = " + texteDe n.Retour
+    ligne :: (n.Enfants |> List.collect (lignesDe (profondeur + 1)))
+
+let arbreDAppel () : string list =
+    racine |> List.ofSeq |> List.collect (lignesDe 0)

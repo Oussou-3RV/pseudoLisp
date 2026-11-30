@@ -34,3 +34,10 @@ type Valeur =
 type Fonction =
     { Params: string list
       Corps: Expr list }
+
+// Étape 8 : un appel de fonction enregistré pour l'arbre d'appel
+type Noeud =
+    { Nom: string                       // la fonction appelée (ex : double, +, map)
+      Args: (string * Valeur) list      // les arguments reçus, avec leur nom (ex : "x", VEntier 2)
+      Retour: Valeur                    // la valeur retournée
+      Enfants: Noeud list }             // les appels faits PENDANT cet appel

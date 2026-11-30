@@ -1,18 +1,32 @@
 module Program
 
+open System
 open System.IO
 
-[<EntryPoint>]
-let main (argv: string[]) : int =
-    if argv.Length = 0 then
-        printfn "Usage : pseudoLisp <fichier.lisp>"
-        1
+// Le code de ce fichier s'exécute au lancement du programme.
+// Environment.GetCommandLineArgs() donne [chemin du programme; argument1; argument2; ...]
+let argv = Environment.GetCommandLineArgs() |> Array.skip 1
+let options = argv |> Array.filter (fun a -> a.StartsWith("--"))
+let fichiers = argv |> Array.filter (fun a -> not (a.StartsWith("--")))
+
+if fichiers.Length = 0 then
+    printfn "Usage : pseudoLisp <fichier.lisp> [--arbre]"
+    exit 1
+
+let afficherArbre = Array.contains "--arbre" options
+
+try
+    let texte = File.ReadAllText(fichiers.[0])
+    let programme = Parseur.analyser texte
+    if afficherArbre then
+        // Avec --arbre, on n'affiche que l'arbre : on met de côté la sortie normale
+        let sortieNormale = Console.Out
+        Console.SetOut(TextWriter.Null)
+        Evaluateur.executer programme
+        Console.SetOut(sortieNormale)
+        Evaluateur.arbreDAppel () |> List.iter (printfn "%s")
     else
-        try
-            let texte = File.ReadAllText(argv.[0])
-            let programme = Parseur.analyser texte
-            Evaluateur.executer programme
-            0
-        with ex ->
-            eprintfn "Erreur : %s" ex.Message
-            1
+        Evaluateur.executer programme
+with ex ->
+    eprintfn "Erreur : %s" ex.Message
+    exit 1
