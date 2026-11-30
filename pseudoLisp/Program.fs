@@ -10,16 +10,24 @@ let options = argv |> Array.filter (fun a -> a.StartsWith("--"))
 let fichiers = argv |> Array.filter (fun a -> not (a.StartsWith("--")))
 
 if fichiers.Length = 0 then
-    printfn "Usage : pseudoLisp <fichier.lisp> [--arbre]"
+    printfn "Usage : pseudoLisp <fichier.lisp> [--arbre | --uml]"
     exit 1
 
 let afficherArbre = Array.contains "--arbre" options
+let genererUml = Array.contains "--uml" options
 
 try
     let texte = File.ReadAllText(fichiers.[0])
     let programme = Parseur.analyser texte
-    if afficherArbre then
-        // Avec --arbre, on n'affiche que l'arbre : on met de côté la sortie normale
+    if genererUml then
+        // --uml : on n'exécute pas le programme, on analyse seulement son code
+        let uml = PlantUml.genererPlantUml programme
+        let cheminUml = Path.ChangeExtension(fichiers.[0], ".puml")
+        File.WriteAllText(cheminUml, uml)
+        printfn "%s" uml
+        eprintfn "(Fichier écrit : %s)" cheminUml
+    elif afficherArbre then
+        // --arbre : on n'affiche que l'arbre, on met de côté la sortie normale
         let sortieNormale = Console.Out
         Console.SetOut(TextWriter.Null)
         Evaluateur.executer programme
