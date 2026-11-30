@@ -22,7 +22,12 @@ try
     if genererUml then
         // --uml : on n'exécute pas le programme, on analyse seulement son code
         let uml = PlantUml.genererPlantUml programme
-        let cheminUml = Path.ChangeExtension(fichiers.[0], ".puml")
+        // Le .puml va dans un dossier "sorties", à côté du dossier qui contient le .lisp
+        let dossierSource = Path.GetDirectoryName(Path.GetFullPath(fichiers.[0]))
+        let dossierSorties = Path.GetFullPath(Path.Combine(dossierSource, "..", "sorties"))
+        Directory.CreateDirectory(dossierSorties) |> ignore
+        let nomFichier = Path.GetFileNameWithoutExtension(fichiers.[0]) + ".puml"
+        let cheminUml = Path.Combine(dossierSorties, nomFichier)
         File.WriteAllText(cheminUml, uml)
         printfn "%s" uml
         eprintfn "(Fichier écrit : %s)" cheminUml
